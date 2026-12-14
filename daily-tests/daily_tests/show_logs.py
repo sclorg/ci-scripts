@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 import os
+import re
+import shutil
 import sys
 
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 DAILY_REPORTS_DIR = Path("/var/ci-scripts/daily_reports_dir/")
@@ -25,6 +27,28 @@ class PVCWatcherReport:
         self.date = date.today().strftime("%Y-%m-%d")
         self.reports_dir = DAILY_REPORTS_DIR / self.date
         self.scl_tests_dir = DAILY_SCL_TESTS_DIR / self.date
+        self.old_month_threshold = (date.today().replace(day=1) - timedelta(days=1)).replace(day=1)
+
+    def delete_old_months(self):
+        """Delete directories with dates older than the previous month (YYYY-MM minus one).
+
+        Directories are named YYYY-MM-DD. Everything from the previous month and
+        the current month is kept; anything older is removed.
+        """
+        for base_dir in (DAILY_REPORTS_DIR, DAILY_SCL_TESTS_DIR):
+            if not base_dir.is_dir():
+                continue
+            for item in base_dir.iterdir():
+                if not item.is_dir():
+                    continue
+                match = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", item.name)
+                if not match:
+                    print(f"Skipping {item}: not a YYYY-MM-DD directory.")
+                    continue
+                item_date = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+                if item_date < self.old_month_threshold:
+                    print(f"Deleting old directory {item} (older than previous month).")
+                    shutil.rmtree(item, ignore_errors=True)
 
     def iter_results_in_directory(self):
         success_tmt_plans = []
@@ -75,6 +99,9 @@ class PVCWatcherReport:
 
     def show_all_available_tests(self):
         print("All previous available tests are:")
+        if not DAILY_REPORTS_DIR.is_dir():
+            print(f"The directory {DAILY_REPORTS_DIR} does not exist.")
+            return
         for item in DAILY_REPORTS_DIR.iterdir():
             if item.is_dir():
                 print(item.name)
@@ -90,8 +117,13 @@ class PVCWatcherReport:
             self.iter_results_in_directory()
 
 
-if __name__ == "__main__":
+def main():
     dgr = PVCWatcherReport()
+    dgr.delete_old_months()
     dgr.show_all_available_tests()
     dgr.print_report()
-    sys.exit(0)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
