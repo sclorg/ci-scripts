@@ -1,7 +1,7 @@
-FROM quay.io/fedora/fedora:42
+FROM quay.io/fedora/fedora:44
 
-ENV VERSION="42" \
-    RELEASE_UPSTREAM="0.10.10" \
+ENV VERSION="44" \
+    RELEASE_UPSTREAM="0.11.0" \
     HOME="/home/eol-checker" \
     SUMMARY="EOL checker for SCL org projects" \
     DESCRIPTION="This image is used to run EOL checker for SCL org projects in CI." \
@@ -16,7 +16,7 @@ LABEL summary="${SUMMARY}" \
     io.k8s.vendor="SCL org" \
     architecture="x86_64"
 
-RUN dnf install -y python3.13-pip git nss_wrapper && \
+RUN dnf install -y python3.14-pip git nss_wrapper && \
     dnf clean all
 
 COPY requirements.sh requirements.txt "${WORK_DIR}"

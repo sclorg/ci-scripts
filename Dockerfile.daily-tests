@@ -1,8 +1,8 @@
-FROM quay.io/fedora/fedora:42
+FROM quay.io/fedora/fedora:44
 
 ENV SHARED_DIR="/var/ci-scripts" \
-    VERSION="42" \
-    RELEASE_UPSTREAM="0.10.10" \
+    VERSION="44" \
+    RELEASE_UPSTREAM="0.11.0" \
     UPSTREAM_TMT_REPO="https://github.com/sclorg/sclorg-testing-farm" \
     UPSTREAM_TMT_DIR="sclorg-testing-farm" \
     HOME="/home/nightly" \
@@ -18,7 +18,7 @@ LABEL summary="${SUMMARY}" \
       io.k8s.vendor="SCL org" \
       architecture="x86_64"
 
-RUN dnf install -y python3.13-pip git nss_wrapper && \
+RUN dnf install -y python3.14-pip git nss_wrapper && \
     dnf clean all
 
 COPY requirements.sh requirements.txt "${WORK_DIR}"
