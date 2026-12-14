@@ -107,3 +107,135 @@ def test_iter_results_in_directory_summarizes(report_env, capsys):
     assert "c9s-test" in output
     assert "Failed TMT plans" in output
     assert "rhel9-test" in output
+
+
+def test_delete_old_months_threshold(report_env):
+    # FixedDate pins today to 2024-01-02, so the previous month is
+    # 2023-12 and the threshold is 2023-12-01.
+    report, _, _ = report_env
+
+    assert str(report.old_month_threshold) == "2023-12-01"
+
+
+def test_delete_old_months_removes_old_directories(report_env, capsys):
+    report, reports_dir, scl_dir = report_env
+    reports_dir.mkdir()
+    scl_dir.mkdir()
+
+    # These are older than the previous month and must be deleted.
+    for old_date in ("2023-11-30", "2023-11-15", "2023-01-02", "2022-12-31"):
+        (reports_dir / old_date).mkdir()
+        (scl_dir / old_date).mkdir()
+
+    # These are within the previous/current month and must be kept.
+    for kept_date in ("2023-12-01", "2023-12-31", "2024-01-01", "2024-01-02"):
+        (reports_dir / kept_date).mkdir()
+        (scl_dir / kept_date).mkdir()
+
+    report.delete_old_months()
+    output = capsys.readouterr().out
+
+    remaining_reports = sorted(p.name for p in reports_dir.iterdir())
+    remaining_scl = sorted(p.name for p in scl_dir.iterdir())
+
+    assert remaining_reports == [
+        "2023-12-01",
+        "2023-12-31",
+        "2024-01-01",
+        "2024-01-02",
+    ]
+    assert remaining_scl == remaining_reports
+    for old_date in ("2023-11-30", "2023-01-02", "2022-12-31"):
+        assert f"Deleting old directory" in output
+        assert old_date in output
+
+
+def test_delete_old_months_skips_non_date_directories(report_env, capsys):
+    report, reports_dir, scl_dir = report_env
+    reports_dir.mkdir()
+    scl_dir.mkdir()
+
+    not_a_date = reports_dir / "not-a-date"
+    not_a_date.mkdir()
+    (not_a_date / "keep.txt").write_text("keep")
+
+    report.delete_old_months()
+    output = capsys.readouterr().out
+
+    assert not_a_date.is_dir()
+    assert (not_a_date / "keep.txt").exists()
+    assert "Skipping" in output
+    assert "not-a-date" in output
+
+
+def test_delete_old_months_skips_files(report_env):
+    report, reports_dir, scl_dir = report_env
+    reports_dir.mkdir()
+    scl_dir.mkdir()
+    old_file = reports_dir / "2023-01-01"
+    old_file.write_text("a file, not a directory")
+
+    report.delete_old_months()
+
+    assert old_file.is_file()
+
+
+def test_delete_old_months_missing_base_directories(report_env, capsys):
+    # Base directories do not exist; delete_old_months must not raise.
+    report, _, _ = report_env
+
+    report.delete_old_months()
+    output = capsys.readouterr().out
+
+    assert "Deleting old directory" not in output
+
+
+def test_delete_old_months_empty_base_directories(report_env):
+    report, reports_dir, scl_dir = report_env
+    reports_dir.mkdir()
+    scl_dir.mkdir()
+
+    report.delete_old_months()
+
+    assert list(reports_dir.iterdir()) == []
+    assert list(scl_dir.iterdir()) == []
+
+
+def test_delete_old_months_removes_directory_contents(report_env):
+    report, reports_dir, _ = report_env
+    reports_dir.mkdir()
+    old_dir = reports_dir / "2023-06-15"
+    nested = old_dir / "plans/nightly/data/results"
+    nested.mkdir(parents=True)
+    (nested / "tmt_failed.log").write_text("failed")
+
+    report.delete_old_months()
+
+    assert not old_dir.exists()
+
+
+def test_delete_old_months_runs_before_report(capsys, monkeypatch, tmp_path):
+    # The __main__ entry point must call delete_old_months() before
+    # show_all_available_tests().
+    reports_dir = tmp_path / "reports"
+    scl_dir = tmp_path / "scl"
+    reports_dir.mkdir()
+    scl_dir.mkdir()
+
+    monkeypatch.setattr(show_logs, "DAILY_REPORTS_DIR", reports_dir)
+    monkeypatch.setattr(show_logs, "DAILY_SCL_TESTS_DIR", scl_dir)
+
+    calls = []
+    monkeypatch.setattr(
+        show_logs.PVCWatcherReport, "delete_old_months", lambda self: calls.append("delete")
+    )
+    monkeypatch.setattr(
+        show_logs.PVCWatcherReport, "show_all_available_tests", lambda self: calls.append("show")
+    )
+    monkeypatch.setattr(
+        show_logs.PVCWatcherReport, "print_report", lambda self: calls.append("print")
+    )
+
+    show_logs.main()
+
+    assert calls == ["delete", "show", "print"]
